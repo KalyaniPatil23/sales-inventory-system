@@ -9,6 +9,7 @@ import PlaceholderPage from "../pages/PlaceholderPages";
 import PageNotFound from "../pages/PageNotFound";
 import ProductsPage from "../pages/products/ProductPage";
 import CustomersPage from "../pages/customers/CustomersPage";
+import InventoryPage from "../pages/inventory/InventoryPage";
 
 export default function AppRoutes() {
   return (
@@ -35,6 +36,13 @@ export default function AppRoutes() {
         />
 
         <Route
+          path="inventory"
+          element={
+            <InventoryPage/>
+          }
+        />
+
+        <Route
           path="products/add"
           element={
             <PlaceholderPage
@@ -50,16 +58,6 @@ export default function AppRoutes() {
             <PlaceholderPage
               title="Edit Product"
               description="Update product details."
-            />
-          }
-        />
-
-        <Route
-          path="inventory"
-          element={
-            <PlaceholderPage
-              title="Inventory Management"
-              description="Manage available and reserved stock."
             />
           }
         />
