@@ -2,6 +2,7 @@
 from fastapi import FastAPI
 from app.database import engine, Base
 from app import models
+from app.routers.product import router as product_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -11,6 +12,8 @@ app = FastAPI(
     description="Backend API for managing sales and inventory",
     version="1.0.0"
 )
+
+app.include_router(product_router)
 
 # Home API
 @app.get("/")
