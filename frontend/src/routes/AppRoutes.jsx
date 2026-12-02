@@ -7,6 +7,7 @@ import AuthLayout from "../layouts/AuthLayout";
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import PlaceholderPage from "../pages/PlaceholderPages";
 import PageNotFound from "../pages/PageNotFound";
+import ProductsPage from "../pages/products/ProductPage";
 
 export default function AppRoutes() {
   return (
@@ -21,13 +22,8 @@ export default function AppRoutes() {
         <Route index element={<DashboardPage />} />
 
         <Route
-          path="products"
-          element={
-            <PlaceholderPage
-              title="Products Management"
-              description="Add, edit, view and manage products."
-            />
-          }
+          path="/products"
+          element={<ProductsPage />}
         />
 
         <Route
