@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.database import engine, Base
 from app import models
 from app.routers.product import router as product_router
+from app.routers.customer import router as customer_router
 from fastapi.middleware.cors import CORSMiddleware
 
 Base.metadata.create_all(bind=engine)
@@ -15,6 +16,7 @@ app = FastAPI(
 )
 
 app.include_router(product_router)
+app.include_router(customer_router)
 
 app.add_middleware(
     CORSMiddleware,

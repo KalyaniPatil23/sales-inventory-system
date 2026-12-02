@@ -8,6 +8,7 @@ import DashboardPage from "../pages/dashboard/DashboardPage";
 import PlaceholderPage from "../pages/PlaceholderPages";
 import PageNotFound from "../pages/PageNotFound";
 import ProductsPage from "../pages/products/ProductPage";
+import CustomersPage from "../pages/customers/CustomersPage";
 
 export default function AppRoutes() {
   return (
@@ -24,6 +25,13 @@ export default function AppRoutes() {
         <Route
           path="/products"
           element={<ProductsPage />}
+        />
+
+        <Route
+          path="customers"
+          element={
+            <CustomersPage/>
+          }
         />
 
         <Route
@@ -86,15 +94,7 @@ export default function AppRoutes() {
           }
         />
 
-        <Route
-          path="customers"
-          element={
-            <PlaceholderPage
-              title="Customers"
-              description="Manage customer records."
-            />
-          }
-        />
+        
 
         <Route
           path="customers/:id"
