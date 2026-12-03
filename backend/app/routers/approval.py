@@ -13,7 +13,9 @@ from app.models.sales_order import SalesOrder, OrderStatus
 from app.models.approval import ApprovalRequest, ApprovalStatus
 
 from app.core.dependencies import require_roles
-
+from app.services.notification_service import (
+    send_order_decision_notification
+)
 
 router = APIRouter(
     prefix="/api/v1/approvals",
@@ -200,9 +202,28 @@ def approve_sales_order(
 
         db.commit()
 
+        # Send email notification to Sales user
+        sales_user = db.query(User).filter(
+            User.id == order.user_id
+        ).first()
+
+        if sales_user:
+            try:
+                send_order_decision_notification(
+                    recipient_email=sales_user.email,
+                    recipient_name=sales_user.name,
+                    order_number=order.order_number,
+                    order_amount=order.total_amount,
+                    decision="APPROVED"
+                )
+            except Exception as email_error:
+                print(
+                    f"Approval notification failed for "
+                    f"{sales_user.email}: {email_error}"
+                )
+
         return {
-            "message": "Sales order approved successfully",
-            "approval_id": approval.id,
+            "message": "Sales order approved successfully",            "approval_id": approval.id,
             "order_id": order.id,
             "order_number": order.order_number,
             "status": order.status.value,
@@ -328,9 +349,28 @@ def reject_sales_order(
 
         db.commit()
 
+        # Send email notification to Sales user
+        sales_user = db.query(User).filter(
+            User.id == order.user_id
+        ).first()
+
+        if sales_user:
+            try:
+                send_order_decision_notification(
+                    recipient_email=sales_user.email,
+                    recipient_name=sales_user.name,
+                    order_number=order.order_number,
+                    order_amount=order.total_amount,
+                    decision="REJECTED"
+                )
+            except Exception as email_error:
+                print(
+                    f"Rejection notification failed for "
+                    f"{sales_user.email}: {email_error}"
+                )
+
         return {
-            "message": "Sales order rejected successfully",
-            "approval_id": approval.id,
+            "message": "Sales order rejected successfully",            "approval_id": approval.id,
             "order_id": order.id,
             "order_number": order.order_number,
             "status": order.status.value,

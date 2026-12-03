@@ -4,6 +4,9 @@ import { Routes, Route } from "react-router";
 import MainLayout from "../layouts/MainLayout";
 import AuthLayout from "../layouts/AuthLayout";
 
+import LoginPage from "../pages/auth/LoginPage";
+import ProtectedRoute from "./ProtectedRoute";
+
 import DashboardPage from "../pages/dashboard/DashboardPage";
 import PlaceholderPage from "../pages/PlaceholderPages";
 import PageNotFound from "../pages/PageNotFound";
@@ -15,60 +18,63 @@ import OrdersPage from "../pages/orders/OrdersPage";
 export default function AppRoutes() {
   return (
     <Routes>
-      {/* Authentication routes */}
-      {/* <Route element={<AuthLayout />}>
+      {/* Public authentication routes */}
+      <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
-      </Route> */}
+      </Route>
 
-      {/* Main application routes */}
-      <Route element={<MainLayout />}>
+      {/* Protected application routes */}
+      <Route
+        element={
+          <ProtectedRoute>
+            <MainLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route index element={<DashboardPage />} />
 
-        <Route
-          path="/products"
-          element={<ProductsPage />}
-        />
+        <Route path="products" element={<ProductsPage />} />
 
-        <Route
-          path="customers"
-          element={
-            <CustomersPage/>
-          }
-        />
-
-        <Route
-          path="inventory"
-          element={
-            <InventoryPage/>
-          }
-        />
-
+        {/* ADMIN only */}
         <Route
           path="products/add"
           element={
-            <PlaceholderPage
-              title="Add Product"
-              description="Create a new product."
-            />
+            <ProtectedRoute allowedRoles={["ADMIN"]}>
+              <PlaceholderPage
+                title="Add Product"
+                description="Create a new product."
+              />
+            </ProtectedRoute>
           }
         />
 
         <Route
           path="products/edit/:id"
           element={
+            <ProtectedRoute allowedRoles={["ADMIN"]}>
+              <PlaceholderPage
+                title="Edit Product"
+                description="Update product details."
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="customers" element={<CustomersPage />} />
+
+        <Route
+          path="customers/:id"
+          element={
             <PlaceholderPage
-              title="Edit Product"
-              description="Update product details."
+              title="Customer Details"
+              description="View complete customer information."
             />
           }
         />
 
-        <Route
-          path="orders"
-          element={
-            <OrdersPage/>
-          }
-        />
+        <Route path="inventory" element={<InventoryPage />} />
+
+        <Route path="orders" element={<OrdersPage />} />
 
         <Route
           path="orders/create"
@@ -90,35 +96,28 @@ export default function AppRoutes() {
           }
         />
 
-        
-
-        <Route
-          path="customers/:id"
-          element={
-            <PlaceholderPage
-              title="Customer Details"
-              description="View customer information."
-            />
-          }
-        />
-
+        {/* ADMIN and MANAGER only */}
         <Route
           path="approvals"
           element={
-            <PlaceholderPage
-              title="Order Approvals"
-              description="Review and approve pending orders."
-            />
+            <ProtectedRoute allowedRoles={["ADMIN", "MANAGER"]}>
+              <PlaceholderPage
+                title="Order Approvals"
+                description="Review and approve pending orders."
+              />
+            </ProtectedRoute>
           }
         />
 
         <Route
           path="reports"
           element={
-            <PlaceholderPage
-              title="Reports"
-              description="View sales and inventory reports."
-            />
+            <ProtectedRoute allowedRoles={["ADMIN", "MANAGER"]}>
+              <PlaceholderPage
+                title="Reports"
+                description="View sales and inventory reports."
+              />
+            </ProtectedRoute>
           }
         />
       </Route>

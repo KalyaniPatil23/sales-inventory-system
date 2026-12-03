@@ -19,6 +19,7 @@ import {
   updateProductStatus,
 } from "../../services/api/productService";
 
+import { useAuth } from "../../context/AuthContext";
 import ProductFormModal from "./ProductFormModel";
 
 const PAGE_SIZE = 10;
@@ -48,6 +49,11 @@ function getApiError(error, fallback) {
 }
 
 export default function ProductsPage() {
+  const { user } = useAuth();
+
+  // Only ADMIN can manage products
+  const canManageProducts = user?.role === "ADMIN";
+
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
 
@@ -146,8 +152,11 @@ export default function ProductsPage() {
 
   // --------------------------------
   // Open Add Product modal
+  // ADMIN ONLY
   // --------------------------------
   const handleAddProduct = () => {
+    if (!canManageProducts) return;
+
     setEditingProduct(null);
     setModalError("");
     setModalOpen(true);
@@ -155,8 +164,11 @@ export default function ProductsPage() {
 
   // --------------------------------
   // Open Edit Product modal
+  // ADMIN ONLY
   // --------------------------------
   const handleEditProduct = (product) => {
+    if (!canManageProducts) return;
+
     setEditingProduct(product);
     setModalError("");
     setModalOpen(true);
@@ -175,8 +187,11 @@ export default function ProductsPage() {
 
   // --------------------------------
   // Create or Update Product
+  // ADMIN ONLY
   // --------------------------------
   const handleSaveProduct = async (productData) => {
+    if (!canManageProducts) return;
+
     try {
       setSaving(true);
       setModalError("");
@@ -209,8 +224,11 @@ export default function ProductsPage() {
 
   // --------------------------------
   // Activate / Deactivate Product
+  // ADMIN ONLY
   // --------------------------------
   const handleToggleStatus = async (product) => {
+    if (!canManageProducts) return;
+
     const newStatus = !product.is_active;
 
     try {
@@ -226,7 +244,6 @@ export default function ProductsPage() {
           : `${product.name} deactivated successfully.`
       );
 
-      // Fetch the latest product list
       setRefreshKey((current) => current + 1);
     } catch (err) {
       setError(
@@ -258,6 +275,9 @@ export default function ProductsPage() {
     Math.ceil(total / PAGE_SIZE)
   );
 
+  // ADMIN sees 6 columns; other roles see 5
+  const columnCount = canManageProducts ? 6 : 5;
+
   return (
     <div className="space-y-6">
 
@@ -267,6 +287,7 @@ export default function ProductsPage() {
           <h1 className="text-2xl font-bold text-slate-800">
             Products
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Manage your product catalogue and pricing.
           </p>
@@ -275,24 +296,29 @@ export default function ProductsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-3 rounded-xl bg-indigo-50 px-4 py-3">
             <Package size={22} className="text-indigo-600" />
+
             <div>
               <p className="text-xs text-slate-500">
                 Total Products
               </p>
+
               <p className="font-bold text-slate-800">
                 {total}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleAddProduct}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
-          >
-            <Plus size={19} />
-            Add Product
-          </button>
+          {/* ADD PRODUCT - ADMIN ONLY */}
+          {canManageProducts && (
+            <button
+              type="button"
+              onClick={handleAddProduct}
+              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
+            >
+              <Plus size={19} />
+              Add Product
+            </button>
+          )}
         </div>
       </div>
 
@@ -377,20 +403,32 @@ export default function ProductsPage() {
                 <th className="px-6 py-4">Price</th>
                 <th className="px-6 py-4">Status</th>
                 <th className="px-6 py-4">Created Date</th>
-                <th className="px-6 py-4 text-center">Actions</th>
+
+                {/* ACTION COLUMN - ADMIN ONLY */}
+                {canManageProducts && (
+                  <th className="px-6 py-4 text-center">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-slate-500">
+                  <td
+                    colSpan={columnCount}
+                    className="px-6 py-12 text-center text-slate-500"
+                  >
                     Loading products...
                   </td>
                 </tr>
               ) : products.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-6 py-12 text-center text-slate-500">
+                  <td
+                    colSpan={columnCount}
+                    className="px-6 py-12 text-center text-slate-500"
+                  >
                     No products found.
                   </td>
                 </tr>
@@ -404,6 +442,7 @@ export default function ProductsPage() {
                       <p className="font-semibold text-slate-800">
                         {product.name}
                       </p>
+
                       <p className="mt-1 text-xs text-slate-400">
                         ID: {product.id}
                       </p>
@@ -428,40 +467,42 @@ export default function ProductsPage() {
                       {formatDate(product.created_at)}
                     </td>
 
-                    {/* ACTION BUTTONS */}
-                    <td className="px-6 py-4">
-                      <div className="flex items-center justify-center gap-2">
+                    {/* ACTION BUTTONS - ADMIN ONLY */}
+                    {canManageProducts && (
+                      <td className="px-6 py-4">
+                        <div className="flex items-center justify-center gap-2">
 
-                        {/* EDIT */}
-                        <button
-                          type="button"
-                          title="Edit product"
-                          onClick={() => handleEditProduct(product)}
-                          className="rounded-lg border border-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-50"
-                        >
-                          <Pencil size={17} />
-                        </button>
+                          {/* EDIT */}
+                          <button
+                            type="button"
+                            title="Edit product"
+                            onClick={() => handleEditProduct(product)}
+                            className="rounded-lg border border-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-50"
+                          >
+                            <Pencil size={17} />
+                          </button>
 
-                        {/* ACTIVATE / DEACTIVATE */}
-                        <button
-                          type="button"
-                          title={
-                            product.is_active
-                              ? "Deactivate product"
-                              : "Activate product"
-                          }
-                          disabled={actionLoadingId === product.id}
-                          onClick={() => handleToggleStatus(product)}
-                          className={`rounded-lg border p-2 transition disabled:opacity-50 ${
-                            product.is_active
-                              ? "border-red-100 text-red-600 hover:bg-red-50"
-                              : "border-emerald-100 text-emerald-600 hover:bg-emerald-50"
-                          }`}
-                        >
-                          <Power size={17} />
-                        </button>
-                      </div>
-                    </td>
+                          {/* ACTIVATE / DEACTIVATE */}
+                          <button
+                            type="button"
+                            title={
+                              product.is_active
+                                ? "Deactivate product"
+                                : "Activate product"
+                            }
+                            disabled={actionLoadingId === product.id}
+                            onClick={() => handleToggleStatus(product)}
+                            className={`rounded-lg border p-2 transition disabled:opacity-50 ${
+                              product.is_active
+                                ? "border-red-100 text-red-600 hover:bg-red-50"
+                                : "border-emerald-100 text-emerald-600 hover:bg-emerald-50"
+                            }`}
+                          >
+                            <Power size={17} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -506,15 +547,17 @@ export default function ProductsPage() {
         </div>
       </section>
 
-      {/* ADD / EDIT MODAL */}
-      <ProductFormModal
-        open={modalOpen}
-        product={editingProduct}
-        saving={saving}
-        error={modalError}
-        onClose={handleCloseModal}
-        onSubmit={handleSaveProduct}
-      />
+      {/* ADD / EDIT MODAL - ADMIN ONLY */}
+      {canManageProducts && (
+        <ProductFormModal
+          open={modalOpen}
+          product={editingProduct}
+          saving={saving}
+          error={modalError}
+          onClose={handleCloseModal}
+          onSubmit={handleSaveProduct}
+        />
+      )}
     </div>
   );
 }

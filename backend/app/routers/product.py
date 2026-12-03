@@ -6,6 +6,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.models.product import Product
+from app.models.user import UserRole
+from app.core.dependencies import require_roles
+
 from app.schemas.product import (
     ProductCreate,
     ProductUpdate,
@@ -23,6 +26,7 @@ router = APIRouter(
 
 # --------------------------------
 # 1. Get all products
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/", response_model=ProductListResponse)
 def get_products(
@@ -30,11 +34,17 @@ def get_products(
     is_active: bool | None = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     query = db.query(Product)
 
-    # Search by product name or SKU
     if search and search.strip():
         search_term = f"%{search.strip()}%"
 
@@ -43,7 +53,6 @@ def get_products(
             (Product.sku.ilike(search_term))
         )
 
-    # Filter by active/inactive status
     if is_active is not None:
         query = query.filter(Product.is_active == is_active)
 
@@ -66,11 +75,19 @@ def get_products(
 
 # --------------------------------
 # 2. Get product by ID
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/{product_id}", response_model=ProductResponse)
 def get_product(
     product_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     product = db.query(Product).filter(
         Product.id == product_id
@@ -87,6 +104,7 @@ def get_product(
 
 # --------------------------------
 # 3. Create product
+# ADMIN ONLY
 # --------------------------------
 @router.post(
     "/",
@@ -95,9 +113,11 @@ def get_product(
 )
 def create_product(
     product_data: ProductCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(UserRole.ADMIN)
+    )
 ):
-    # Check duplicate SKU
     sku = product_data.sku.strip()
 
     existing_product = db.query(Product).filter(
@@ -135,12 +155,16 @@ def create_product(
 
 # --------------------------------
 # 4. Update product
+# ADMIN ONLY
 # --------------------------------
 @router.put("/{product_id}", response_model=ProductResponse)
 def update_product(
     product_id: int,
     product_data: ProductUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(UserRole.ADMIN)
+    )
 ):
     product = db.query(Product).filter(
         Product.id == product_id
@@ -160,7 +184,6 @@ def update_product(
             detail="No fields provided for update"
         )
 
-    # Required database fields cannot be null
     required_fields = ["name", "sku", "price", "is_active"]
 
     for field in required_fields:
@@ -170,7 +193,6 @@ def update_product(
                 detail=f"{field} cannot be null"
             )
 
-    # Check duplicate SKU when SKU is updated
     if "sku" in update_data:
         update_data["sku"] = update_data["sku"].strip()
 
@@ -207,6 +229,7 @@ def update_product(
 
 # --------------------------------
 # 5. Activate / Deactivate product
+# ADMIN ONLY
 # --------------------------------
 @router.patch(
     "/{product_id}/status",
@@ -215,7 +238,10 @@ def update_product(
 def update_product_status(
     product_id: int,
     status_data: ProductStatusUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(UserRole.ADMIN)
+    )
 ):
     product = db.query(Product).filter(
         Product.id == product_id
@@ -229,7 +255,12 @@ def update_product_status(
 
     product.is_active = status_data.is_active
 
-    db.commit()
-    db.refresh(product)
+    try:
+        db.commit()
+        db.refresh(product)
+
+    except Exception:
+        db.rollback()
+        raise
 
     return product
