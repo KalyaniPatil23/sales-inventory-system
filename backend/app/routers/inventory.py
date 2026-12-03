@@ -7,6 +7,8 @@ from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app.models.inventory import Inventory
 from app.models.product import Product
+from app.models.user import UserRole
+from app.core.dependencies import require_roles
 
 from app.schemas.inventory import (
     InventoryCreate,
@@ -47,6 +49,7 @@ def format_inventory(inventory, product):
 
 # --------------------------------
 # 1. Get all inventory
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/", response_model=InventoryListResponse)
 def get_inventory(
@@ -54,7 +57,14 @@ def get_inventory(
     low_stock: bool | None = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     query = (
         db.query(Inventory, Product)
@@ -109,11 +119,19 @@ def get_inventory(
 
 # --------------------------------
 # 2. Get inventory by ID
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/{inventory_id}", response_model=InventoryResponse)
 def get_inventory_by_id(
     inventory_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     result = (
         db.query(Inventory, Product)
@@ -135,6 +153,7 @@ def get_inventory_by_id(
 
 # --------------------------------
 # 3. Initialize inventory
+# ADMIN ONLY
 # --------------------------------
 @router.post(
     "/",
@@ -143,7 +162,10 @@ def get_inventory_by_id(
 )
 def create_inventory(
     inventory_data: InventoryCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(UserRole.ADMIN)
+    )
 ):
     # Check whether product exists
     product = db.query(Product).filter(
@@ -191,6 +213,7 @@ def create_inventory(
 
 # --------------------------------
 # 4. Adjust stock quantity
+# ADMIN, MANAGER
 # --------------------------------
 @router.patch(
     "/{inventory_id}/adjust",
@@ -199,7 +222,13 @@ def create_inventory(
 def adjust_inventory(
     inventory_id: int,
     adjustment_data: InventoryAdjustment,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER
+        )
+    )
 ):
     inventory = db.query(Inventory).filter(
         Inventory.id == inventory_id
@@ -257,6 +286,7 @@ def adjust_inventory(
 
 # --------------------------------
 # 5. Update reorder level
+# ADMIN, MANAGER
 # --------------------------------
 @router.patch(
     "/{inventory_id}/reorder-level",
@@ -265,7 +295,13 @@ def adjust_inventory(
 def update_reorder_level(
     inventory_id: int,
     reorder_data: ReorderLevelUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER
+        )
+    )
 ):
     inventory = db.query(Inventory).filter(
         Inventory.id == inventory_id
@@ -279,8 +315,16 @@ def update_reorder_level(
 
     inventory.reorder_level = reorder_data.reorder_level
 
-    db.commit()
-    db.refresh(inventory)
+    try:
+        db.commit()
+        db.refresh(inventory)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unable to update reorder level"
+        )
 
     product = db.query(Product).filter(
         Product.id == inventory.product_id

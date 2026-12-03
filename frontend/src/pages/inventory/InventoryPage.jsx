@@ -21,6 +21,8 @@ import {
 } from "../../services/api/inventoryService";
 
 import { getProducts } from "../../services/api/productService";
+import { useAuth } from "../../context/AuthContext";
+
 import InventoryActionModal from "../../components/inventory/InventoryActionModal";
 
 const PAGE_SIZE = 10;
@@ -55,6 +57,15 @@ function StockBadge({ isLowStock }) {
 }
 
 export default function InventoryPage() {
+  const { user } = useAuth();
+
+  // Role-based permissions
+  const isAdmin = user?.role === "ADMIN";
+
+  const canManageInventory = ["ADMIN", "MANAGER"].includes(
+    user?.role
+  );
+
   const [inventory, setInventory] = useState([]);
   const [total, setTotal] = useState(0);
 
@@ -152,9 +163,11 @@ export default function InventoryPage() {
   };
 
   // --------------------------------
-  // Initialize inventory
+  // Initialize inventory - ADMIN ONLY
   // --------------------------------
   const handleInitialize = async () => {
+    if (!isAdmin) return;
+
     setModalMode("initialize");
     setSelectedInventory(null);
     setAvailableProducts([]);
@@ -182,8 +195,13 @@ export default function InventoryPage() {
 
   // --------------------------------
   // Open adjustment/reorder modal
+  // ADMIN and MANAGER ONLY
   // --------------------------------
   const handleOpenInventoryAction = (mode, item) => {
+    if (!canManageInventory) return;
+
+    if (!["adjust", "reorder"].includes(mode)) return;
+
     setModalMode(mode);
     setSelectedInventory(item);
     setModalError("");
@@ -206,6 +224,16 @@ export default function InventoryPage() {
   // Save inventory operations
   // --------------------------------
   const handleModalSubmit = async (formData) => {
+    // Validate permissions before making API calls
+    if (modalMode === "initialize" && !isAdmin) return;
+
+    if (
+      ["adjust", "reorder"].includes(modalMode) &&
+      !canManageInventory
+    ) {
+      return;
+    }
+
     try {
       setSaving(true);
       setModalError("");
@@ -280,6 +308,9 @@ export default function InventoryPage() {
     (item) => item.is_low_stock
   ).length;
 
+  // ADMIN and MANAGER see 9 columns; SALES sees 8
+  const columnCount = canManageInventory ? 9 : 8;
+
   return (
     <div className="space-y-6">
 
@@ -289,19 +320,23 @@ export default function InventoryPage() {
           <h1 className="text-2xl font-bold text-slate-800">
             Inventory Management
           </h1>
+
           <p className="mt-1 text-sm text-slate-500">
             Monitor stock levels, availability and reorder requirements.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleInitialize}
-          className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
-        >
-          <Plus size={19} />
-          Initialize Stock
-        </button>
+        {/* INITIALIZE STOCK - ADMIN ONLY */}
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={handleInitialize}
+            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
+          >
+            <Plus size={19} />
+            Initialize Stock
+          </button>
+        )}
       </div>
 
       {/* SUCCESS MESSAGE */}
@@ -319,7 +354,7 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* SUMMARY CARDS – CURRENT PAGE */}
+      {/* SUMMARY CARDS */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-sm text-slate-500">
@@ -427,20 +462,32 @@ export default function InventoryPage() {
                 <th className="px-5 py-4">Reorder Level</th>
                 <th className="px-5 py-4">Status</th>
                 <th className="px-5 py-4">Last Updated</th>
-                <th className="px-5 py-4 text-center">Actions</th>
+
+                {/* ACTIONS - ADMIN and MANAGER ONLY */}
+                {canManageInventory && (
+                  <th className="px-5 py-4 text-center">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan="9" className="px-6 py-12 text-center text-slate-500">
+                  <td
+                    colSpan={columnCount}
+                    className="px-6 py-12 text-center text-slate-500"
+                  >
                     Loading inventory...
                   </td>
                 </tr>
               ) : inventory.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="px-6 py-12 text-center text-slate-500">
+                  <td
+                    colSpan={columnCount}
+                    className="px-6 py-12 text-center text-slate-500"
+                  >
                     No inventory records found.
                   </td>
                 </tr>
@@ -487,32 +534,34 @@ export default function InventoryPage() {
                       {formatDate(item.updated_at)}
                     </td>
 
-                    {/* INVENTORY ACTIONS */}
-                    <td className="px-5 py-4">
-                      <div className="flex min-w-44 flex-col gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleOpenInventoryAction("adjust", item)
-                          }
-                          className="flex items-center justify-center gap-1 rounded-lg border border-indigo-100 px-2 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
-                        >
-                          <Plus size={14} />
-                          Adjust Stock
-                        </button>
+                    {/* INVENTORY ACTIONS - ADMIN and MANAGER ONLY */}
+                    {canManageInventory && (
+                      <td className="px-5 py-4">
+                        <div className="flex min-w-44 flex-col gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenInventoryAction("adjust", item)
+                            }
+                            className="flex items-center justify-center gap-1 rounded-lg border border-indigo-100 px-2 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50"
+                          >
+                            <Plus size={14} />
+                            Adjust Stock
+                          </button>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleOpenInventoryAction("reorder", item)
-                          }
-                          className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
-                        >
-                          <SlidersHorizontal size={14} />
-                          Reorder Level
-                        </button>
-                      </div>
-                    </td>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenInventoryAction("reorder", item)
+                            }
+                            className="flex items-center justify-center gap-1 rounded-lg border border-slate-200 px-2 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+                          >
+                            <SlidersHorizontal size={14} />
+                            Reorder Level
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -557,18 +606,20 @@ export default function InventoryPage() {
         </div>
       </section>
 
-      {/* INITIALIZE / ADJUST / REORDER MODAL */}
-      <InventoryActionModal
-        open={modalOpen}
-        mode={modalMode}
-        inventory={selectedInventory}
-        products={availableProducts}
-        productsLoading={productsLoading}
-        saving={saving}
-        error={modalError}
-        onClose={handleCloseModal}
-        onSubmit={handleModalSubmit}
-      />
+      {/* INVENTORY ACTION MODAL */}
+      {canManageInventory && (
+        <InventoryActionModal
+          open={modalOpen}
+          mode={modalMode}
+          inventory={selectedInventory}
+          products={availableProducts}
+          productsLoading={productsLoading}
+          saving={saving}
+          error={modalError}
+          onClose={handleCloseModal}
+          onSubmit={handleModalSubmit}
+        />
+      )}
     </div>
   );
 }
