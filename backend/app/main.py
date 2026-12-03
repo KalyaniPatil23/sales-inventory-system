@@ -12,6 +12,8 @@ from app.routers.inventory import router as inventory_router
 from app.routers.sales_order import router as sales_order_router
 from app.routers.auth import router as auth_router
 from app.routers.approval import router as approval_router
+from app.routers.dashboard import router as dashboard_router
+
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -32,6 +34,8 @@ app.include_router(customer_router)
 app.include_router(inventory_router)
 app.include_router(sales_order_router)
 app.include_router(approval_router)
+app.include_router(dashboard_router)
+
 
 # CORS configuration
 app.add_middleware(

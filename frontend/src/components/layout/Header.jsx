@@ -1,19 +1,24 @@
 
 import { useState, useRef, useEffect } from "react";
-import { Search, Bell, ChevronDown, LogOut } from "lucide-react";
-import { useLocation, useNavigate } from "react-router";
+import {
+  ChevronDown,
+  LogOut,
+  UserRound,
+  ShieldCheck,
+} from "lucide-react";
 
+import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../context/AuthContext";
 
-const pageNames = {
-  "/": "Dashboard",
-  "/products": "Products",
-  "/inventory": "Inventory",
-  "/orders": "Orders",
-  "/customers": "Customers",
-  "/approvals": "Approvals",
-  "/reports": "Reports",
-};
+const pageNames = [
+  { path: "/", title: "Dashboard", subtitle: "Business overview" },
+  { path: "/products", title: "Products", subtitle: "Product catalogue and pricing" },
+  { path: "/inventory", title: "Inventory", subtitle: "Stock and availability management" },
+  { path: "/orders", title: "Sales Orders", subtitle: "Manage customer orders" },
+  { path: "/customers", title: "Customers", subtitle: "Customer information and contacts" },
+  { path: "/approvals", title: "Order Approvals", subtitle: "Review pending order requests" },
+  { path: "/reports", title: "Reports", subtitle: "Business analytics and insights" },
+];
 
 const roleLabels = {
   ADMIN: "Administrator",
@@ -29,10 +34,21 @@ export default function Header() {
 
   const [profileOpen, setProfileOpen] = useState(false);
 
-  // Reference to the profile dropdown container
   const profileRef = useRef(null);
 
-  const page = pageNames[location.pathname] || "Sales & Inventory";
+  // --------------------------------
+  // Dynamic page information
+  // --------------------------------
+  const currentPage =
+    pageNames.find((item) =>
+      item.path === "/"
+        ? location.pathname === "/"
+        : location.pathname === item.path ||
+          location.pathname.startsWith(`${item.path}/`)
+    ) || {
+      title: "Inventra",
+      subtitle: "Sales & Inventory Management",
+    };
 
   const userName = user?.name || "User";
   const userRole = roleLabels[user?.role] || user?.role || "User";
@@ -45,7 +61,10 @@ export default function Header() {
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 
-  // Close dropdown when clicking outside or pressing Escape
+  // --------------------------------
+  // Close dropdown on outside click
+  // or Escape key
+  // --------------------------------
   useEffect(() => {
     const handleOutsideClick = (event) => {
       if (
@@ -71,6 +90,9 @@ export default function Header() {
     };
   }, []);
 
+  // --------------------------------
+  // Logout
+  // --------------------------------
   const handleLogout = () => {
     setProfileOpen(false);
     logout();
@@ -78,102 +100,125 @@ export default function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-20 flex h-20 items-center justify-between border-b border-slate-200 bg-white px-8">
+    <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between border-b border-violet-100 bg-white/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
 
-      {/* Page Information */}
-      <div>
-        <h2 className="text-xl font-bold text-slate-800">
-          {page}
-        </h2>
+      {/* PAGE INFORMATION */}
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="h-6 w-1 rounded-full bg-gradient-to-b from-violet-500 to-purple-700" />
 
-        <p className="text-xs text-slate-400">
-          Sales & Inventory Management System
+          <h2 className="truncate text-lg font-bold tracking-tight text-slate-800 sm:text-xl">
+            {currentPage.title}
+          </h2>
+        </div>
+
+        <p className="ml-3 mt-1 hidden text-xs text-slate-400 sm:block">
+          {currentPage.subtitle}
         </p>
       </div>
 
-      {/* Header Actions */}
-      <div className="flex items-center gap-5">
+      {/* HEADER ACTIONS */}
+      <div className="flex items-center gap-3 sm:gap-5">
 
-        {/* Search */}
-        <div className="hidden items-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 md:flex">
-          <Search size={18} className="text-slate-400" />
+        {/* WORKSPACE LABEL */}
+        <div className="hidden items-center gap-2 rounded-full border border-violet-100 bg-violet-50 px-3 py-2 lg:flex">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" />
 
-          <input
-            type="text"
-            placeholder="Search anything..."
-            className="w-48 bg-transparent text-sm outline-none placeholder:text-slate-400"
-          />
+          <span className="text-xs font-semibold text-violet-700">
+            Inventra Workspace
+          </span>
         </div>
 
-        {/* Notifications */}
-        <button
-          type="button"
-          className="relative rounded-xl p-2.5 text-slate-500 hover:bg-slate-100"
-          aria-label="Notifications"
-        >
-          <Bell size={21} />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-        </button>
-
-        {/* User Profile */}
+        {/* USER PROFILE */}
         <div className="relative" ref={profileRef}>
 
           <button
             type="button"
             onClick={() => setProfileOpen((previous) => !previous)}
-            className="flex items-center gap-2 rounded-xl p-2 hover:bg-slate-100"
+            className={`flex items-center gap-2 rounded-xl border px-2 py-2 transition-all sm:gap-3 sm:px-3 ${
+              profileOpen
+                ? "border-violet-200 bg-violet-50"
+                : "border-transparent hover:border-slate-200 hover:bg-slate-50"
+            }`}
             aria-expanded={profileOpen}
             aria-haspopup="true"
+            aria-label="Open user profile menu"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
+            {/* AVATAR */}
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-700 text-sm font-bold text-white shadow-md shadow-violet-200">
               {initials}
             </div>
 
+            {/* USER DETAILS */}
             <div className="hidden text-left sm:block">
-              <p className="text-sm font-semibold text-slate-800">
+              <p className="max-w-32 truncate text-sm font-semibold text-slate-800">
                 {userName}
               </p>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs font-medium text-violet-600">
                 {userRole}
               </p>
             </div>
 
             <ChevronDown
               size={16}
-              className={`text-slate-400 transition-transform ${
-                profileOpen ? "rotate-180" : ""
+              className={`text-slate-400 transition-transform duration-200 ${
+                profileOpen ? "rotate-180 text-violet-600" : ""
               }`}
             />
           </button>
 
-          {/* Profile Dropdown */}
+          {/* PROFILE DROPDOWN */}
           {profileOpen && (
-            <div className="absolute right-0 top-14 z-50 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+            <div className="absolute right-0 top-14 z-50 w-72 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-200/70">
 
-              <div className="border-b border-slate-100 px-3 pb-3">
-                <p className="text-sm font-semibold text-slate-800">
-                  {userName}
-                </p>
+              {/* PROFILE DETAILS */}
+              <div className="bg-gradient-to-br from-violet-50 to-purple-50 p-5">
+                <div className="flex items-center gap-3">
 
-                <p className="mt-1 text-xs text-slate-500">
-                  {userEmail}
-                </p>
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-purple-700 text-lg font-bold text-white shadow-md">
+                    {initials}
+                  </div>
 
-                <span className="mt-2 inline-block rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700">
-                  {userRole}
-                </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-800">
+                      {userName}
+                    </p>
+
+                    <p className="mt-1 truncate text-xs text-slate-500">
+                      {userEmail}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center gap-2 rounded-lg border border-violet-100 bg-white/80 px-3 py-2">
+                  <ShieldCheck size={16} className="text-violet-600" />
+
+                  <span className="text-xs font-semibold text-violet-700">
+                    {userRole}
+                  </span>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50"
-              >
-                <LogOut size={17} />
-                Logout
-              </button>
+              {/* PROFILE MENU */}
+              <div className="p-2">
 
+                <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-500">
+                  <UserRound size={17} />
+                  <span>Signed in as {userName}</span>
+                </div>
+
+                <div className="my-2 border-t border-slate-100" />
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+                >
+                  <LogOut size={18} />
+                  Logout
+                </button>
+              </div>
             </div>
           )}
         </div>
