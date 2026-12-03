@@ -7,9 +7,9 @@ from sqlalchemy import (
     String,
     Numeric,
     DateTime,
-    Enum,
     ForeignKey,
-    CheckConstraint
+    Enum as SQLAlchemyEnum,
+    CheckConstraint,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -27,6 +27,13 @@ class OrderStatus(str, enum.Enum):
 class SalesOrder(Base):
     __tablename__ = "sales_orders"
 
+    __table_args__ = (
+        CheckConstraint(
+            "total_amount >= 0",
+            name="ck_sales_order_total_nonnegative"
+        ),
+    )
+
     id = Column(Integer, primary_key=True, index=True)
 
     order_number = Column(
@@ -42,10 +49,11 @@ class SalesOrder(Base):
         nullable=False
     )
 
+    # Nullable until authentication is implemented.
     user_id = Column(
         Integer,
         ForeignKey("users.id"),
-        nullable=False
+        nullable=True
     )
 
     total_amount = Column(
@@ -55,27 +63,28 @@ class SalesOrder(Base):
     )
 
     status = Column(
-        Enum(OrderStatus, name="order_status"),
+        SQLAlchemyEnum(
+            OrderStatus,
+            name="sales_order_status",
+            values_callable=lambda values: [item.value for item in values]
+        ),
         nullable=False,
         default=OrderStatus.PENDING_APPROVAL
     )
 
     order_date = Column(
-        DateTime,
-        server_default=func.now()
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
     )
 
-    confirmed_at = Column(DateTime, nullable=True)
-
-    __table_args__ = (
-        CheckConstraint(
-            "total_amount >= 0",
-            name="check_order_total"
-        ),
+    confirmed_at = Column(
+        DateTime(timezone=True),
+        nullable=True
     )
 
-    # Table relationships
     customer = relationship("Customer")
+
     created_by = relationship("User")
 
     items = relationship(

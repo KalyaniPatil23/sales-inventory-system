@@ -10,6 +10,7 @@ import PageNotFound from "../pages/PageNotFound";
 import ProductsPage from "../pages/products/ProductPage";
 import CustomersPage from "../pages/customers/CustomersPage";
 import InventoryPage from "../pages/inventory/InventoryPage";
+import OrdersPage from "../pages/orders/OrdersPage";
 
 export default function AppRoutes() {
   return (
@@ -65,10 +66,7 @@ export default function AppRoutes() {
         <Route
           path="orders"
           element={
-            <PlaceholderPage
-              title="Sales Orders"
-              description="View and manage customer orders."
-            />
+            <OrdersPage/>
           }
         />
 

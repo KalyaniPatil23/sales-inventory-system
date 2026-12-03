@@ -1,13 +1,21 @@
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+
 from app.database import engine, Base
 from app import models
+
 from app.routers.product import router as product_router
 from app.routers.customer import router as customer_router
 from app.routers.inventory import router as inventory_router
-from fastapi.middleware.cors import CORSMiddleware
+from app.routers.sales_order import router as sales_order_router
+from app.routers.auth import router as auth_router
+from app.routers.approval import router as approval_router
 
+# Create database tables
 Base.metadata.create_all(bind=engine)
+
 
 # Create FastAPI application
 app = FastAPI(
@@ -16,10 +24,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
+
+# Register API routers
+app.include_router(auth_router)
 app.include_router(product_router)
 app.include_router(customer_router)
 app.include_router(inventory_router)
+app.include_router(sales_order_router)
+app.include_router(approval_router)
 
+# CORS configuration
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -31,6 +45,7 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+
 # Home API
 @app.get("/")
 def home():
@@ -38,6 +53,7 @@ def home():
         "message": "Welcome to Sales & Inventory Management System",
         "status": "Backend is running successfully"
     }
+
 
 # Health check API
 @app.get("/health")
@@ -47,6 +63,8 @@ def health_check():
         "application": "Sales & Inventory Management System"
     }
 
+
+# Database check API
 @app.get("/db-check")
 def database_check():
     try:
