@@ -44,7 +44,9 @@ APPROVAL_THRESHOLD = Decimal(
 )
 
 
+# --------------------------------
 # Helper: Load order relationships
+# --------------------------------
 def order_query(db: Session):
     return db.query(SalesOrder).options(
         joinedload(SalesOrder.customer),
@@ -54,6 +56,7 @@ def order_query(db: Session):
 
 # --------------------------------
 # 1. Create sales order
+# All authenticated users
 # --------------------------------
 @router.post(
     "/",
@@ -318,14 +321,15 @@ def create_sales_order(
                     f"{email_error}"
                 )
 
-    # Return created order
     return order_query(db).filter(
         SalesOrder.id == new_order.id
     ).first()
 
 
 # --------------------------------
-# 2. Get all sales orders
+# 2. Get sales orders
+# ADMIN and MANAGER: All orders
+# SALES: Own orders only
 # --------------------------------
 @router.get(
     "/",
@@ -342,6 +346,13 @@ def get_sales_orders(
 
     query = db.query(SalesOrder)
 
+    # Restrict Sales users to their own orders
+    if current_user.role == UserRole.SALES:
+        query = query.filter(
+            SalesOrder.user_id == current_user.id
+        )
+
+    # Search by order number or customer name
     if search and search.strip():
 
         search_term = f"%{search.strip()}%"
@@ -354,6 +365,7 @@ def get_sales_orders(
             (Customer.name.ilike(search_term))
         )
 
+    # Filter by order status
     if order_status is not None:
         query = query.filter(
             SalesOrder.status == order_status
@@ -382,6 +394,8 @@ def get_sales_orders(
 
 # --------------------------------
 # 3. Get sales order by ID
+# ADMIN and MANAGER: Any order
+# SALES: Own orders only
 # --------------------------------
 @router.get(
     "/{order_id}",
@@ -393,9 +407,17 @@ def get_sales_order(
     current_user: User = Depends(get_current_user)
 ):
 
-    order = order_query(db).filter(
+    query = order_query(db).filter(
         SalesOrder.id == order_id
-    ).first()
+    )
+
+    # Restrict Sales users to their own orders
+    if current_user.role == UserRole.SALES:
+        query = query.filter(
+            SalesOrder.user_id == current_user.id
+        )
+
+    order = query.first()
 
     if not order:
         raise HTTPException(
