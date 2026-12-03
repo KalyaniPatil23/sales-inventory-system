@@ -6,12 +6,16 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.models.customer import Customer
+from app.models.user import UserRole
+from app.core.dependencies import require_roles
+
 from app.schemas.customer import (
     CustomerCreate,
     CustomerUpdate,
     CustomerResponse,
     CustomerListResponse,
 )
+
 
 router = APIRouter(
     prefix="/api/v1/customers",
@@ -21,13 +25,21 @@ router = APIRouter(
 
 # --------------------------------
 # 1. Get all customers
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/", response_model=CustomerListResponse)
 def get_customers(
     search: str | None = None,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     query = db.query(Customer)
 
@@ -62,11 +74,19 @@ def get_customers(
 
 # --------------------------------
 # 2. Get customer by ID
+# ADMIN, MANAGER, SALES
 # --------------------------------
 @router.get("/{customer_id}", response_model=CustomerResponse)
 def get_customer(
     customer_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.SALES
+        )
+    )
 ):
     customer = db.query(Customer).filter(
         Customer.id == customer_id
@@ -83,6 +103,7 @@ def get_customer(
 
 # --------------------------------
 # 3. Create customer
+# ADMIN, SALES
 # --------------------------------
 @router.post(
     "/",
@@ -91,7 +112,13 @@ def get_customer(
 )
 def create_customer(
     customer_data: CustomerCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.SALES
+        )
+    )
 ):
     email = (
         customer_data.email.strip()
@@ -137,6 +164,7 @@ def create_customer(
 
 # --------------------------------
 # 4. Update customer
+# ADMIN, SALES
 # --------------------------------
 @router.put(
     "/{customer_id}",
@@ -145,7 +173,13 @@ def create_customer(
 def update_customer(
     customer_id: int,
     customer_data: CustomerUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user=Depends(
+        require_roles(
+            UserRole.ADMIN,
+            UserRole.SALES
+        )
+    )
 ):
     customer = db.query(Customer).filter(
         Customer.id == customer_id

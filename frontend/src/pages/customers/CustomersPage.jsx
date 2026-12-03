@@ -20,6 +20,7 @@ import {
   updateCustomer,
 } from "../../services/api/customerService";
 
+import { useAuth } from "../../context/AuthContext";
 import CustomerFormModal from "../../components/customers/CustomerFormModal";
 
 const PAGE_SIZE = 10;
@@ -35,6 +36,11 @@ function getApiError(error, fallback) {
 }
 
 export default function CustomersPage() {
+  const { user } = useAuth();
+
+  // ADMIN and SALES can manage customers
+  const canManageCustomers = ["ADMIN", "SALES"].includes(user?.role);
+
   const [customers, setCustomers] = useState([]);
   const [total, setTotal] = useState(0);
 
@@ -125,8 +131,11 @@ export default function CustomersPage() {
 
   // --------------------------------
   // Open Add Customer modal
+  // ADMIN and SALES
   // --------------------------------
   const handleAddCustomer = () => {
+    if (!canManageCustomers) return;
+
     setEditingCustomer(null);
     setModalError("");
     setModalOpen(true);
@@ -134,8 +143,11 @@ export default function CustomersPage() {
 
   // --------------------------------
   // Open Edit Customer modal
+  // ADMIN and SALES
   // --------------------------------
   const handleEditCustomer = (customer) => {
+    if (!canManageCustomers) return;
+
     setEditingCustomer(customer);
     setModalError("");
     setModalOpen(true);
@@ -154,8 +166,11 @@ export default function CustomersPage() {
 
   // --------------------------------
   // Create or Update Customer
+  // ADMIN and SALES
   // --------------------------------
   const handleSaveCustomer = async (customerData) => {
+    if (!canManageCustomers) return;
+
     try {
       setSaving(true);
       setModalError("");
@@ -199,10 +214,10 @@ export default function CustomersPage() {
     });
   };
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(total / PAGE_SIZE)
-  );
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // ADMIN and SALES see 6 columns; MANAGER sees 5
+  const columnCount = canManageCustomers ? 6 : 5;
 
   return (
     <div className="space-y-6">
@@ -236,15 +251,17 @@ export default function CustomersPage() {
             </div>
           </div>
 
-          {/* Add Customer */}
-          <button
-            type="button"
-            onClick={handleAddCustomer}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
-          >
-            <Plus size={19} />
-            Add Customer
-          </button>
+          {/* Add Customer - ADMIN and SALES only */}
+          {canManageCustomers && (
+            <button
+              type="button"
+              onClick={handleAddCustomer}
+              className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:-translate-y-0.5 hover:bg-indigo-700"
+            >
+              <Plus size={19} />
+              Add Customer
+            </button>
+          )}
         </div>
       </div>
 
@@ -317,7 +334,13 @@ export default function CustomersPage() {
                 <th className="px-6 py-4">Phone</th>
                 <th className="px-6 py-4">Address</th>
                 <th className="px-6 py-4">Created Date</th>
-                <th className="px-6 py-4 text-center">Actions</th>
+
+                {/* ACTIONS - ADMIN and SALES only */}
+                {canManageCustomers && (
+                  <th className="px-6 py-4 text-center">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
 
@@ -326,7 +349,7 @@ export default function CustomersPage() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan="6"
+                    colSpan={columnCount}
                     className="px-6 py-12 text-center text-slate-500"
                   >
                     Loading customers...
@@ -335,7 +358,7 @@ export default function CustomersPage() {
               ) : customers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="6"
+                    colSpan={columnCount}
                     className="px-6 py-12 text-center text-slate-500"
                   >
                     No customers found.
@@ -413,19 +436,21 @@ export default function CustomersPage() {
                       {formatDate(customer.created_at)}
                     </td>
 
-                    {/* ACTIONS */}
-                    <td className="px-6 py-4">
-                      <div className="flex justify-center">
-                        <button
-                          type="button"
-                          title="Edit customer"
-                          onClick={() => handleEditCustomer(customer)}
-                          className="rounded-lg border border-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-50"
-                        >
-                          <Pencil size={17} />
-                        </button>
-                      </div>
-                    </td>
+                    {/* EDIT ACTION - ADMIN and SALES only */}
+                    {canManageCustomers && (
+                      <td className="px-6 py-4">
+                        <div className="flex justify-center">
+                          <button
+                            type="button"
+                            title="Edit customer"
+                            onClick={() => handleEditCustomer(customer)}
+                            className="rounded-lg border border-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-50"
+                          >
+                            <Pencil size={17} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
 
                   </tr>
                 ))
@@ -475,15 +500,17 @@ export default function CustomersPage() {
         </div>
       </section>
 
-      {/* ADD / EDIT CUSTOMER MODAL */}
-      <CustomerFormModal
-        open={modalOpen}
-        customer={editingCustomer}
-        saving={saving}
-        error={modalError}
-        onClose={handleCloseModal}
-        onSubmit={handleSaveCustomer}
-      />
+      {/* ADD / EDIT CUSTOMER MODAL - ADMIN and SALES only */}
+      {canManageCustomers && (
+        <CustomerFormModal
+          open={modalOpen}
+          customer={editingCustomer}
+          saving={saving}
+          error={modalError}
+          onClose={handleCloseModal}
+          onSubmit={handleSaveCustomer}
+        />
+      )}
 
     </div>
   );
