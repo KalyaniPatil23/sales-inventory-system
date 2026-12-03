@@ -14,6 +14,64 @@ import { getCustomers } from "../../services/api/customerService";
 import { getProducts } from "../../services/api/productService";
 import { getInventory } from "../../services/api/inventoryService";
 
+const MAX_INTEGER = 2147483647;
+
+const initialErrors = {
+  customer: "",
+  product: "",
+  quantity: "",
+  items: "",
+};
+
+function getApiError(error, fallback) {
+  const detail = error.response?.data?.detail;
+
+  if (Array.isArray(detail)) {
+    return detail.map((item) => item.msg).join(", ");
+  }
+
+  return typeof detail === "string" ? detail : fallback;
+}
+
+function validateQuantity(value, availableStock) {
+  const normalized = String(value).trim();
+
+  if (!normalized) {
+    return "Quantity is required.";
+  }
+
+  if (!/^\d+$/.test(normalized)) {
+    return "Quantity must be a whole number.";
+  }
+
+  const number = Number(normalized);
+
+  if (!Number.isSafeInteger(number)) {
+    return "Enter a valid quantity.";
+  }
+
+  if (number <= 0) {
+    return "Quantity must be greater than zero.";
+  }
+
+  if (number > MAX_INTEGER) {
+    return "Quantity exceeds the allowed limit.";
+  }
+
+  if (number > availableStock) {
+    return `Only ${availableStock} units are available.`;
+  }
+
+  return "";
+}
+
+const inputClass = (hasError) =>
+  `w-full rounded-xl border px-3 py-3 text-sm outline-none transition focus:ring-2 ${
+    hasError
+      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
+      : "border-slate-200 focus:border-violet-500 focus:ring-violet-100"
+  }`;
+
 export default function OrderFormModal({
   open,
   onClose,
@@ -26,19 +84,41 @@ export default function OrderFormModal({
 
   const [customerId, setCustomerId] = useState("");
   const [selectedProductId, setSelectedProductId] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState("1");
   const [items, setItems] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState(initialErrors);
+  const [itemErrors, setItemErrors] = useState({});
 
+  // --------------------------------
+  // Reset form
+  // --------------------------------
+  const resetForm = () => {
+    setCustomerId("");
+    setSelectedProductId("");
+    setQuantity("1");
+    setItems([]);
+    setError("");
+    setFieldErrors({ ...initialErrors });
+    setItemErrors({});
+  };
+
+  // --------------------------------
+  // Load customers, products, inventory
+  // --------------------------------
   useEffect(() => {
     if (!open) return;
+
+    let isMounted = true;
 
     const loadFormData = async () => {
       try {
         setLoading(true);
         setError("");
+
+        resetForm();
 
         const [customerData, productData, inventoryData] =
           await Promise.all([
@@ -51,37 +131,63 @@ export default function OrderFormModal({
             getInventory({ skip: 0, limit: 100 }),
           ]);
 
-        setCustomers(customerData.items || customerData || []);
-        setProducts(productData.items || productData || []);
-        setInventory(inventoryData.items || []);
+        if (isMounted) {
+          setCustomers(
+            customerData.items || customerData || []
+          );
+
+          setProducts(
+            productData.items || productData || []
+          );
+
+          setInventory(inventoryData.items || []);
+        }
       } catch (err) {
-        setError(
-          err.response?.data?.detail ||
-          "Unable to load customers, products or inventory."
-        );
+        if (isMounted) {
+          setError(
+            getApiError(
+              err,
+              "Unable to load customers, products or inventory."
+            )
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     loadFormData();
+
+    return () => {
+      isMounted = false;
+    };
   }, [open]);
 
+  // --------------------------------
+  // Available stock
+  // --------------------------------
   const getStock = (productId) => {
     const record = inventory.find(
       (item) => item.product_id === Number(productId)
     );
 
-    return record?.available_quantity ?? 0;
+    return Number(record?.available_quantity ?? 0);
   };
 
+  // --------------------------------
+  // Products with available inventory
+  // --------------------------------
   const availableProducts = products.filter((product) => {
     const stock = getStock(product.id);
 
     return (
       product.is_active &&
       stock > 0 &&
-      !items.some((item) => item.product_id === product.id)
+      !items.some(
+        (item) => item.product_id === product.id
+      )
     );
   });
 
@@ -93,29 +199,91 @@ export default function OrderFormModal({
     ? getStock(selectedProduct.id)
     : 0;
 
+  // --------------------------------
+  // Calculate order total
+  // --------------------------------
   const orderTotal = useMemo(
     () =>
       items.reduce(
         (total, item) =>
-          total + Number(item.price) * item.quantity,
+          total +
+          Number(item.price) *
+            (Number(item.quantity) || 0),
         0
       ),
     [items]
   );
 
+  // --------------------------------
+  // Customer selection
+  // --------------------------------
+  const handleCustomerChange = (event) => {
+    setCustomerId(event.target.value);
+
+    setFieldErrors((current) => ({
+      ...current,
+      customer: "",
+    }));
+
+    setError("");
+  };
+
+  // --------------------------------
+  // Product selection
+  // --------------------------------
+  const handleProductChange = (event) => {
+    setSelectedProductId(event.target.value);
+    setQuantity("1");
+
+    setFieldErrors((current) => ({
+      ...current,
+      product: "",
+      quantity: "",
+    }));
+
+    setError("");
+  };
+
+  // --------------------------------
+  // Add product
+  // --------------------------------
   const addProduct = () => {
+    setError("");
+
     if (!selectedProduct) {
-      setError("Please select a product.");
+      setFieldErrors((current) => ({
+        ...current,
+        product: "Please select a product.",
+      }));
+
       return;
     }
 
-    if (!Number.isInteger(Number(quantity)) || Number(quantity) <= 0) {
-      setError("Enter a valid quantity.");
+    const quantityError = validateQuantity(
+      quantity,
+      selectedStock
+    );
+
+    if (quantityError) {
+      setFieldErrors((current) => ({
+        ...current,
+        quantity: quantityError,
+      }));
+
       return;
     }
 
-    if (Number(quantity) > selectedStock) {
-      setError(`Only ${selectedStock} units are available.`);
+    // Prevent duplicate products
+    const alreadyAdded = items.some(
+      (item) => item.product_id === selectedProduct.id
+    );
+
+    if (alreadyAdded) {
+      setFieldErrors((current) => ({
+        ...current,
+        product: "This product has already been added.",
+      }));
+
       return;
     }
 
@@ -132,64 +300,145 @@ export default function OrderFormModal({
     ]);
 
     setSelectedProductId("");
-    setQuantity(1);
-    setError("");
+    setQuantity("1");
+
+    setFieldErrors((current) => ({
+      ...current,
+      product: "",
+      quantity: "",
+      items: "",
+    }));
   };
 
+  // --------------------------------
+  // Update item quantity
+  // --------------------------------
   const updateQuantity = (productId, newQuantity) => {
-    const value = Number(newQuantity);
     const stock = getStock(productId);
-
-    if (!Number.isInteger(value) || value < 1) return;
-
-    if (value > stock) {
-      setError(`Only ${stock} units are available.`);
-      return;
-    }
 
     setItems((current) =>
       current.map((item) =>
         item.product_id === productId
-          ? { ...item, quantity: value }
+          ? { ...item, quantity: newQuantity }
           : item
       )
     );
 
-    setError("");
-  };
-
-  const removeProduct = (productId) => {
-    setItems((current) =>
-      current.filter((item) => item.product_id !== productId)
+    const quantityError = validateQuantity(
+      newQuantity,
+      stock
     );
 
-    setError("");
+    setItemErrors((current) => ({
+      ...current,
+      [productId]: quantityError,
+    }));
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  // --------------------------------
+  // Remove product
+  // --------------------------------
+  const removeProduct = (productId) => {
+    setItems((current) =>
+      current.filter(
+        (item) => item.product_id !== productId
+      )
+    );
+
+    setItemErrors((current) => {
+      const updated = { ...current };
+      delete updated[productId];
+      return updated;
+    });
+
+    setError("");
+
+    setFieldErrors((current) => ({
+      ...current,
+      items: "",
+    }));
+  };
+
+  // --------------------------------
+  // Validate complete order
+  // --------------------------------
+  const validateOrder = () => {
+    const errors = {
+      ...initialErrors,
+    };
 
     if (!customerId) {
-      setError("Please select a customer.");
-      return;
+      errors.customer = "Please select a customer.";
+    } else {
+      const parsedCustomerId = Number(customerId);
+
+      if (
+        !Number.isSafeInteger(parsedCustomerId) ||
+        parsedCustomerId <= 0 ||
+        parsedCustomerId > MAX_INTEGER
+      ) {
+        errors.customer = "Please select a valid customer.";
+      }
     }
 
     if (items.length === 0) {
-      setError("Please add at least one product.");
-      return;
+      errors.items = "Please add at least one product.";
     }
+
+    const updatedItemErrors = {};
+
+    items.forEach((item) => {
+      updatedItemErrors[item.product_id] = validateQuantity(
+        item.quantity,
+        getStock(item.product_id)
+      );
+    });
+
+    setFieldErrors(errors);
+    setItemErrors(updatedItemErrors);
+
+    return (
+      !errors.customer &&
+      !errors.items &&
+      Object.values(updatedItemErrors).every(
+        (message) => !message
+      )
+    );
+  };
+
+  // --------------------------------
+  // Submit order
+  // --------------------------------
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (saving || loading) return;
+
+    setError("");
+
+    if (!validateOrder()) return;
 
     const orderData = {
       customer_id: Number(customerId),
+
       items: items.map((item) => ({
-        product_id: item.product_id,
-        quantity: item.quantity,
+        product_id: Number(item.product_id),
+        quantity: Number(item.quantity),
       })),
     };
 
-    await onSubmit(orderData);
+    try {
+      await onSubmit(orderData);
+    } catch (err) {
+      setError(
+        getApiError(err, "Unable to create sales order.")
+      );
+    }
   };
 
+  // --------------------------------
+  // Currency formatting
+  // --------------------------------
   const formatCurrency = (amount) =>
     new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -203,12 +452,14 @@ export default function OrderFormModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
       <div className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
 
-        {/* Header */}
+        {/* HEADER */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-6 py-5">
+
           <div>
             <h2 className="text-xl font-bold text-slate-800">
               Create Sales Order
             </h2>
+
             <p className="mt-1 text-sm text-slate-500">
               Select a customer and add products to the order.
             </p>
@@ -218,17 +469,29 @@ export default function OrderFormModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100"
+            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 disabled:opacity-50"
           >
             <X size={21} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6 p-6">
+        {/* FORM */}
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="space-y-6 p-6"
+        >
 
+          {/* GENERAL ERROR */}
           {error && (
-            <div className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">
-              <AlertCircle size={18} className="mt-0.5 shrink-0" />
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-700"
+            >
+              <AlertCircle
+                size={18}
+                className="mt-0.5 shrink-0"
+              />
               {error}
             </div>
           )}
@@ -239,106 +502,170 @@ export default function OrderFormModal({
             </div>
           ) : (
             <>
-              {/* Customer Selection */}
+              {/* CUSTOMER SELECTION */}
               <section>
                 <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-                  <User size={17} className="text-indigo-600" />
+                  <User size={17} className="text-violet-600" />
                   Select Customer *
                 </label>
 
                 <select
                   required
                   value={customerId}
-                  onChange={(event) =>
-                    setCustomerId(event.target.value)
-                  }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  onChange={handleCustomerChange}
+                  disabled={saving}
+                  aria-invalid={Boolean(fieldErrors.customer)}
+                  className={inputClass(fieldErrors.customer)}
                 >
-                  <option value="">Choose a customer</option>
+                  <option value="">
+                    Choose a customer
+                  </option>
 
                   {customers.map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name} - {customer.email}
+                    <option
+                      key={customer.id}
+                      value={customer.id}
+                    >
+                      {customer.name}
+                      {customer.email
+                        ? ` - ${customer.email}`
+                        : ""}
                     </option>
                   ))}
                 </select>
+
+                {fieldErrors.customer && (
+                  <p className="mt-1.5 text-xs font-medium text-red-600">
+                    {fieldErrors.customer}
+                  </p>
+                )}
+
+                {customers.length === 0 && (
+                  <p className="mt-2 text-xs text-orange-600">
+                    No customers available. Add a customer first.
+                  </p>
+                )}
               </section>
 
-              {/* Add Products */}
-              <section className="rounded-2xl bg-slate-50 p-5">
+              {/* ADD PRODUCTS */}
+              <section className="rounded-2xl bg-violet-50/60 p-5">
                 <h3 className="mb-4 flex items-center gap-2 font-semibold text-slate-800">
-                  <Package size={19} className="text-indigo-600" />
+                  <Package size={19} className="text-violet-600" />
                   Add Products
                 </h3>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+
+                  {/* PRODUCT */}
                   <div className="md:col-span-2">
-                    <label className="mb-2 block text-xs font-semibold text-slate-500">
-                      Product
+                    <label className="mb-2 block text-xs font-semibold text-slate-600">
+                      Product *
                     </label>
 
                     <select
                       value={selectedProductId}
-                      onChange={(event) =>
-                        setSelectedProductId(event.target.value)
-                      }
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500"
+                      onChange={handleProductChange}
+                      disabled={saving}
+                      aria-invalid={Boolean(fieldErrors.product)}
+                      className={inputClass(fieldErrors.product)}
                     >
-                      <option value="">Select product</option>
+                      <option value="">
+                        Select product
+                      </option>
 
                       {availableProducts.map((product) => (
-                        <option key={product.id} value={product.id}>
+                        <option
+                          key={product.id}
+                          value={product.id}
+                        >
                           {product.name} ({product.sku}) -{" "}
                           {formatCurrency(Number(product.price))}
                         </option>
                       ))}
                     </select>
 
+                    {fieldErrors.product && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        {fieldErrors.product}
+                      </p>
+                    )}
+
                     {selectedProduct && (
                       <p className="mt-2 text-xs text-emerald-600">
                         Available stock: {selectedStock} units
                       </p>
                     )}
+
+                    {availableProducts.length === 0 && (
+                      <p className="mt-2 text-xs text-orange-600">
+                        No additional products with available stock.
+                      </p>
+                    )}
                   </div>
 
+                  {/* QUANTITY */}
                   <div>
-                    <label className="mb-2 block text-xs font-semibold text-slate-500">
-                      Quantity
+                    <label className="mb-2 block text-xs font-semibold text-slate-600">
+                      Quantity *
                     </label>
 
                     <input
                       type="number"
                       min="1"
                       max={selectedStock || undefined}
+                      step="1"
                       value={quantity}
-                      onChange={(event) =>
-                        setQuantity(event.target.value)
-                      }
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm outline-none focus:border-indigo-500"
+                      onChange={(event) => {
+                        setQuantity(event.target.value);
+
+                        setFieldErrors((current) => ({
+                          ...current,
+                          quantity: validateQuantity(
+                            event.target.value,
+                            selectedStock
+                          ),
+                        }));
+                      }}
+                      disabled={saving}
+                      aria-invalid={Boolean(fieldErrors.quantity)}
+                      className={inputClass(fieldErrors.quantity)}
                     />
+
+                    {fieldErrors.quantity && (
+                      <p className="mt-1.5 text-xs font-medium text-red-600">
+                        {fieldErrors.quantity}
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={addProduct}
-                  disabled={!selectedProductId}
-                  className="mt-4 flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={saving || loading}
+                  className="mt-4 flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Plus size={17} />
                   Add Product
                 </button>
               </section>
 
-              {/* Order Items */}
+              {/* ORDER ITEMS */}
               <section>
                 <h3 className="mb-3 flex items-center gap-2 font-semibold text-slate-800">
-                  <ShoppingCart size={19} className="text-indigo-600" />
+                  <ShoppingCart size={19} className="text-violet-600" />
                   Order Items ({items.length})
                 </h3>
 
+                {fieldErrors.items && (
+                  <p className="mb-3 text-xs font-medium text-red-600">
+                    {fieldErrors.items}
+                  </p>
+                )}
+
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full min-w-[600px] text-left text-sm">
+
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="px-4 py-3">Product</th>
@@ -350,6 +677,7 @@ export default function OrderFormModal({
                     </thead>
 
                     <tbody className="divide-y divide-slate-100">
+
                       {items.length === 0 ? (
                         <tr>
                           <td
@@ -362,10 +690,12 @@ export default function OrderFormModal({
                       ) : (
                         items.map((item) => (
                           <tr key={item.product_id}>
+
                             <td className="px-4 py-4">
                               <p className="font-semibold text-slate-800">
                                 {item.name}
                               </p>
+
                               <p className="text-xs text-slate-400">
                                 {item.sku}
                               </p>
@@ -376,24 +706,42 @@ export default function OrderFormModal({
                             </td>
 
                             <td className="px-4 py-4">
-                              <input
-                                type="number"
-                                min="1"
-                                max={item.available_stock}
-                                value={item.quantity}
-                                onChange={(event) =>
-                                  updateQuantity(
-                                    item.product_id,
-                                    event.target.value
-                                  )
-                                }
-                                className="w-20 rounded-lg border border-slate-200 px-2 py-2 outline-none focus:border-indigo-500"
-                              />
+                              <div>
+                                <input
+                                  type="number"
+                                  min="1"
+                                  max={item.available_stock}
+                                  step="1"
+                                  value={item.quantity}
+                                  onChange={(event) =>
+                                    updateQuantity(
+                                      item.product_id,
+                                      event.target.value
+                                    )
+                                  }
+                                  disabled={saving}
+                                  aria-invalid={Boolean(
+                                    itemErrors[item.product_id]
+                                  )}
+                                  className={`w-24 rounded-lg border px-2 py-2 outline-none focus:ring-2 ${
+                                    itemErrors[item.product_id]
+                                      ? "border-red-400 focus:ring-red-100"
+                                      : "border-slate-200 focus:border-violet-500 focus:ring-violet-100"
+                                  }`}
+                                />
+
+                                {itemErrors[item.product_id] && (
+                                  <p className="mt-1 max-w-32 text-xs text-red-600">
+                                    {itemErrors[item.product_id]}
+                                  </p>
+                                )}
+                              </div>
                             </td>
 
                             <td className="px-4 py-4 font-semibold text-slate-800">
                               {formatCurrency(
-                                item.price * item.quantity
+                                item.price *
+                                  (Number(item.quantity) || 0)
                               )}
                             </td>
 
@@ -403,58 +751,63 @@ export default function OrderFormModal({
                                 onClick={() =>
                                   removeProduct(item.product_id)
                                 }
-                                className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                                disabled={saving}
+                                className="rounded-lg p-2 text-red-500 transition hover:bg-red-50 disabled:opacity-50"
                                 title="Remove product"
                               >
                                 <Trash2 size={17} />
                               </button>
                             </td>
+
                           </tr>
                         ))
                       )}
+
                     </tbody>
                   </table>
                 </div>
               </section>
 
-              {/* Total */}
+              {/* ORDER TOTAL */}
               <section className="flex justify-end">
-                <div className="w-full max-w-sm rounded-2xl bg-indigo-50 p-5">
-                  <p className="text-sm text-indigo-700">
+                <div className="w-full max-w-sm rounded-2xl bg-violet-50 p-5">
+                  <p className="text-sm text-violet-700">
                     Order Total
                   </p>
 
-                  <h3 className="mt-2 text-3xl font-bold text-indigo-900">
+                  <h3 className="mt-2 text-3xl font-bold text-violet-900">
                     {formatCurrency(orderTotal)}
                   </h3>
 
-                  <p className="mt-2 text-xs text-indigo-600">
-                    Final prices and order status will be calculated
-                    and validated by the backend.
+                  <p className="mt-2 text-xs text-violet-600">
+                    Final prices, stock availability and approval status
+                    are validated by the backend.
                   </p>
                 </div>
               </section>
             </>
           )}
 
-          {/* Footer */}
+          {/* FOOTER */}
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
+
             <button
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
               Cancel
             </button>
 
             <button
               type="submit"
-              disabled={loading || saving || items.length === 0}
-              className="rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={loading || saving}
+              className="rounded-xl bg-violet-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-200 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Creating Order..." : "Create Order"}
             </button>
+
           </div>
         </form>
       </div>
