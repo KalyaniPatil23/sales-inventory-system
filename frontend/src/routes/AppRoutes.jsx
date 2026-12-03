@@ -14,6 +14,7 @@ import ProductsPage from "../pages/products/ProductPage";
 import CustomersPage from "../pages/customers/CustomersPage";
 import InventoryPage from "../pages/inventory/InventoryPage";
 import OrdersPage from "../pages/orders/OrdersPage";
+import ApprovalsPage from "../pages/approvals/ApprovalsPage";
 
 export default function AppRoutes() {
   return (
@@ -101,10 +102,7 @@ export default function AppRoutes() {
           path="approvals"
           element={
             <ProtectedRoute allowedRoles={["ADMIN", "MANAGER"]}>
-              <PlaceholderPage
-                title="Order Approvals"
-                description="Review and approve pending orders."
-              />
+              <ApprovalsPage/>
             </ProtectedRoute>
           }
         />
