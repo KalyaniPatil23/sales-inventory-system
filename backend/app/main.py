@@ -50,24 +50,6 @@ app.add_middleware(
 )
 
 
-# Home API
-@app.get("/")
-def home():
-    return {
-        "message": "Welcome to Sales & Inventory Management System",
-        "status": "Backend is running successfully"
-    }
-
-
-# Health check API
-@app.get("/health")
-def health_check():
-    return {
-        "status": "healthy",
-        "application": "Sales & Inventory Management System"
-    }
-
-
 # Database check API
 @app.get("/db-check")
 def database_check():
